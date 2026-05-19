@@ -2,92 +2,96 @@
 
 namespace App\Http\Controllers;
 
-use Illuminate\Http\Request;
+use App\Models\Category;
 use App\Models\Task;
+use Illuminate\Http\Request;
 
 class TaskController extends Controller
 {
-    /**
-     * Display a listing of the resource.
-     */
-    public function index()
+    public function index(Request $request)
     {
-        $tasks = auth()->user()->tasks()->latest()->paginate(10);
-        
-        return view('tasks.index', compact('tasks'));
+        $query = auth()->user()->tasks()
+            ->with('category'); // Eager loading — fix sa N+1 problem
+
+        // Filter by status
+        if ($request->filled('status')) {
+            $query->status($request->status);
+        }
+
+        // Filter by category
+        if ($request->filled('category')) {
+            $query->where('category_id', $request->category);
+        }
+
+        // Filter by overdue
+        if ($request->boolean('overdue')) {
+            $query->overdue();
+        }
+
+        // Search by title
+        if ($request->filled('search')) {
+            $query->where('title', 'like', '%' . $request->search . '%');
+        }
+
+        $tasks = $query->latest()->paginate(10)->withQueryString();
+
+        $categories = auth()->user()->categories;
+
+        return view('tasks.index', compact('tasks', 'categories'));
     }
 
-    /**
-     * Show the form for creating a new resource.
-     */
     public function create()
     {
-        return view('tasks.create');
+        $categories = auth()->user()->categories;
+        return view('tasks.create', compact('categories'));
     }
 
-    /**
-     * Store a newly created resource in storage.
-     */
     public function store(Request $request)
     {
         $validated = $request->validate([
-            'title' => 'required|string|max:255',
+            'title'       => 'required|string|max:255',
             'description' => 'nullable|string',
-            'status' => 'required|in:pending,in_progress,completed',
-            'due_date' => 'nullable|date',
+            'status'      => 'required|in:pending,in_progress,completed',
+            'due_date'    => 'nullable|date',
+            'category_id' => 'nullable|exists:categories,id',
         ]);
 
         auth()->user()->tasks()->create($validated);
 
-        return redirect()->route('tasks.index')->with('success', 'Task Created Successfully!');
+        return redirect()->route('tasks.index')
+            ->with('success', 'Task created!');
     }
 
-    /**
-     * Display the specified resource.
-     */
-    public function show(string $id)
-    {
-        //
-    }
-
-    /**
-     * Show the form for editing the specified resource.
-     */
     public function edit(Task $task)
     {
         abort_if($task->user_id !== auth()->id(), 403);
-
-        return view('tasks.edit', compact('task'));
+        $categories = auth()->user()->categories;
+        return view('tasks.edit', compact('task', 'categories'));
     }
 
-    /**
-     * Update the specified resource in storage.
-     */
     public function update(Request $request, Task $task)
     {
         abort_if($task->user_id !== auth()->id(), 403);
 
         $validated = $request->validate([
-            'title' => 'required|string|max:255',
+            'title'       => 'required|string|max:255',
             'description' => 'nullable|string',
-            'status' => 'required|in:pending,in_progress,completed',
-            'due_date' => 'nullable|date',
+            'status'      => 'required|in:pending,in_progress,completed',
+            'due_date'    => 'nullable|date',
+            'category_id' => 'nullable|exists:categories,id',
         ]);
 
         $task->update($validated);
 
-        return redirect()->route('tasks.index')->with('success', 'Task Updated Successfully!');
+        return redirect()->route('tasks.index')
+            ->with('success', 'Task updated!');
     }
 
-    /**
-     * Remove the specified resource from storage.
-     */
     public function destroy(Task $task)
     {
         abort_if($task->user_id !== auth()->id(), 403);
-
         $task->delete();
-
-        return redirect()->route('tasks.index')->with('success', 'Task Deleted Successfully!');
+        return redirect()->route('tasks.index')
+            ->with('success', 'Task deleted!');
     }
 }
