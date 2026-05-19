@@ -11,6 +11,24 @@
             </div>
         @endif
 
+        {{-- Stats Cards --}}
+        <div class="grid grid-cols-2 md:grid-cols-5 gap-4 mb-6">
+            @foreach([
+                ['label' => 'Total',       'key' => 'total',       'color' => 'blue'],
+                ['label' => 'Pending',     'key' => 'pending',     'color' => 'gray'],
+                ['label' => 'In Progress', 'key' => 'in_progress', 'color' => 'yellow'],
+                ['label' => 'Completed',   'key' => 'completed',   'color' => 'green'],
+                ['label' => 'Overdue',     'key' => 'overdue',     'color' => 'red'],
+            ] as $stat)
+                <div class="bg-white border rounded-lg p-4 text-center">
+                    <p class="text-2xl font-bold text-{{ $stat['color'] }}-600">
+                        {{ $stats[$stat['key']] }}
+                    </p>
+                    <p class="text-xs text-gray-500 mt-1">{{ $stat['label'] }}</p>
+                </div>
+            @endforeach
+        </div>
+
         {{-- Filter Bar --}}
         <form method="GET" action="{{ route('tasks.index') }}"
               class="bg-white border rounded-lg p-4 mb-6 flex flex-wrap gap-3">

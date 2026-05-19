@@ -2,42 +2,30 @@
 
 namespace App\Http\Controllers;
 
-use App\Models\Category;
+use App\Http\Requests\StoreTaskRequest;
+use App\Http\Requests\UpdateTaskRequest;
 use App\Models\Task;
+use App\Services\TaskService;
 use Illuminate\Http\Request;
 
 class TaskController extends Controller
 {
+    // Constructor injection — Laravel auto-resolves ito
+    public function __construct(protected TaskService $taskService)
+    {
+    }
+
     public function index(Request $request)
     {
-        $query = auth()->user()->tasks()
-            ->with('category'); // Eager loading — fix sa N+1 problem
-
-        // Filter by status
-        if ($request->filled('status')) {
-            $query->status($request->status);
-        }
-
-        // Filter by category
-        if ($request->filled('category')) {
-            $query->where('category_id', $request->category);
-        }
-
-        // Filter by overdue
-        if ($request->boolean('overdue')) {
-            $query->overdue();
-        }
-
-        // Search by title
-        if ($request->filled('search')) {
-            $query->where('title', 'like', '%' . $request->search . '%');
-        }
-
-        $tasks = $query->latest()->paginate(10)->withQueryString();
+        $tasks = $this->taskService->getFilteredTasks(
+            auth()->user(),
+            $request->only(['status', 'category', 'overdue', 'search'])
+        );
 
         $categories = auth()->user()->categories;
+        $stats = $this->taskService->getStats(auth()->user());
 
-        return view('tasks.index', compact('tasks', 'categories'));
+        return view('tasks.index', compact('tasks', 'categories', 'stats'));
     }
 
     public function create()
@@ -46,52 +34,34 @@ class TaskController extends Controller
         return view('tasks.create', compact('categories'));
     }
 
-    public function store(Request $request)
+    public function store(StoreTaskRequest $request)
     {
-        $validated = $request->validate([
-            'title'       => 'required|string|max:255',
-            'description' => 'nullable|string',
-            'status'      => 'required|in:pending,in_progress,completed',
-            'due_date'    => 'nullable|date',
-            'category_id' => 'nullable|exists:categories,id',
-        ]);
+        // Validated na, authorization na — isang linya lang ang logic
+        $this->taskService->createTask(auth()->user(), $request->validated());
 
-        auth()->user()->tasks()->create($validated);
-
-        return redirect()->route('tasks.index')
-            ->with('success', 'Task created!');
+        return redirect()->route('tasks.index')->with('success', 'Task created!');
     }
 
     public function edit(Task $task)
     {
-        abort_if($task->user_id !== auth()->id(), 403);
+        $this->authorize('update', $task); // Policy na ang bahala
         $categories = auth()->user()->categories;
         return view('tasks.edit', compact('task', 'categories'));
     }
 
-    public function update(Request $request, Task $task)
+    public function update(UpdateTaskRequest $request, Task $task)
     {
-        abort_if($task->user_id !== auth()->id(), 403);
+        // Authorization nasa Form Request na mismo
+        $this->taskService->updateTask($task, $request->validated());
 
-        $validated = $request->validate([
-            'title'       => 'required|string|max:255',
-            'description' => 'nullable|string',
-            'status'      => 'required|in:pending,in_progress,completed',
-            'due_date'    => 'nullable|date',
-            'category_id' => 'nullable|exists:categories,id',
-        ]);
-
-        $task->update($validated);
-
-        return redirect()->route('tasks.index')
-            ->with('success', 'Task updated!');
+        return redirect()->route('tasks.index')->with('success', 'Task updated!');
     }
 
     public function destroy(Task $task)
     {
-        abort_if($task->user_id !== auth()->id(), 403);
-        $task->delete();
-        return redirect()->route('tasks.index')
-            ->with('success', 'Task deleted!');
+        $this->authorize('delete', $task); // Policy
+        $this->taskService->deleteTask($task);
+
+        return redirect()->route('tasks.index')->with('success', 'Task deleted!');
     }
 }
